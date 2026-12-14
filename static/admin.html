@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RailSetu Ops | Tatkal Control Centre</title>
+<link rel="icon" type="image/png" href="/static/favicon.png">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/admin.css">
+</head>
+<body>
+<header>
+  <div class="hl">
+    <img src="/static/logo.png" width="30" height="30" alt="">
+    <div><b>RailSetu Ops</b><span>Tatkal Control Centre / reservation-api-01</span></div>
+  </div>
+  <div id="health" class="health">--</div>
+  <div class="hr">
+    <div><span>Phones connect to</span><b id="url">--</b></div>
+    <div><span>Server time</span><b id="clock">--</b></div>
+  </div>
+</header>
+
+<div id="banner" class="banner hide">
+  <div class="bn-ic"></div>
+  <div class="bn-txt"><b id="bnTitle"></b><span id="bnMsg"></span></div>
+  <button id="restartBtn" class="restart hide">Restart server</button>
+</div>
+<audio id="alarm" src="/static/amber_alert.mp3" preload="auto" loop></audio>
+
+<section class="controls">
+  <div class="algo">
+    <div class="lbl">Smart Tatkal Protection</div>
+    <button id="algoBtn" class="switch off"><span class="knob"></span><span class="st">OFF</span></button>
+  </div>
+  <div class="ctl"><label>Allocated workers (cores)</label><div class="inl"><input id="workers" type="number" min="1" max="32"><span id="capTxt" class="muted"></span></div></div>
+  <div class="ctl"><label>Bot threshold (req/s per device)</label><input id="threshold" type="number" min="5"></div>
+  <div class="ctl"><label>Crash at queue size (naive server)</label><input id="crashq" type="number" min="50"></div>
+  <div class="ctl crowd">
+    <label>Simulated crowd (users)</label>
+    <div class="inl"><input id="users" type="number" min="0" max="5000" value="300">
+      <button id="rushBtn" class="b amber">Start 10:00 rush</button><button id="stopBtn" class="b">Stop</button></div>
+    <div id="rushTxt" class="muted"></div>
+  </div>
+  <div class="ctl"><label>&nbsp;</label><button id="resetBtn" class="b">Reset all</button></div>
+  <div class="ctl tt">
+    <label>Train schedules</label>
+    <div class="inl">
+      <select id="ttMode"><option value="offline">Real timetable (offline)</option><option value="live">Live (RailRadar API)</option></select>
+      <input id="ttKey" type="password" placeholder="RailRadar API key" autocomplete="off">
+      <button id="ttSave" class="b">Apply</button>
+    </div>
+    <div id="ttTxt" class="muted"></div>
+  </div>
+</section>
+
+<section class="kpis">
+  <div class="kpi"><span>Incoming</span><b id="kIn">0</b><i>req/s</i></div>
+  <div class="kpi"><span>Served</span><b id="kOut">0</b><i>req/s</i></div>
+  <div class="kpi"><span>Failed</span><b id="kFail">0</b><i>req/s</i></div>
+  <div class="kpi"><span>Queue / predicted 5s</span><b id="kQ">0</b><i id="kQp">-</i></div>
+  <div class="kpi"><span>Latency p95</span><b id="kLat">0</b><i>ms</i></div>
+  <div class="kpi"><span>Payment success (30 s)</span><b id="kPay">-</b><i>%</i></div>
+  <div class="kpi"><span>Server crashes</span><b id="kCrash">0</b><i>total</i></div>
+</section>
+
+<section class="charts">
+  <div class="panel"><h3>Traffic (req/s) <em><i class="c1"></i>incoming <i class="c2"></i>served <i class="c3"></i>failed</em></h3><canvas id="ch1"></canvas></div>
+  <div class="panel"><h3>Queue length <em><i class="c4"></i>queue <i class="c5"></i>predicted (5 s)</em></h3><canvas id="ch2"></canvas></div>
+  <div class="panel"><h3>Response time p95 (ms)</h3><canvas id="ch3"></canvas></div>
+</section>
+
+<section class="grid">
+  <div class="panel">
+    <h3>A. Request breakdown</h3>
+    <table class="t">
+      <thead><tr><th>Type</th><th>Received</th><th>Served</th><th>From cache</th><th>Timed out</th><th>Lost in crash</th><th>Server down</th><th>Asked to wait</th><th>Blocked</th></tr></thead>
+      <tbody id="breakdown"></tbody>
+    </table>
+  </div>
+  <div class="panel">
+    <h3>D. Money safety</h3>
+    <div class="money">
+      <div><span>Debited</span><b id="mDeb">0</b><i id="mDebA"></i></div>
+      <div class="good"><span>Confirmed tickets</span><b id="mConf">0</b><i id="mConfA"></i></div>
+      <div class="bad"><span>Stuck payments</span><b id="mStuck">0</b><i id="mStuckA"></i></div>
+      <div class="good"><span>Auto-refunded</span><b id="mRef">0</b><i id="mRefA"></i></div>
+      <div class="bad"><span>Double charges</span><b id="mDbl">0</b><i>naive retries</i></div>
+    </div>
+  </div>
+</section>
+
+<section class="panel">
+  <h3>B. Connected devices <em>score = rate + regular timing + skipped steps</em></h3>
+  <table class="t">
+    <thead><tr><th>Device</th><th>Search</th><th>Booking</th><th>Payment</th><th>Served</th><th>Failed</th><th>Req/s (peak)</th><th>Bot score</th><th>Status</th><th></th></tr></thead>
+    <tbody id="devices"></tbody>
+  </table>
+</section>
+
+<section class="grid">
+  <div class="panel">
+    <h3>C. Priority queue <em id="algoState"></em></h3>
+    <div class="formula">priority = type weight (P 60 / B 35 / S 10) + seat-locked bonus 25 + 8 &times; seconds waiting &minus; 50 if suspicious</div>
+    <div id="qbars"></div>
+    <div class="share" id="share"></div>
+  </div>
+  <div class="panel">
+    <h3>Event log</h3>
+    <div id="log" class="log"></div>
+  </div>
+</section>
+
+<script src="/static/admin.js"></script>
+</body>
+</html>

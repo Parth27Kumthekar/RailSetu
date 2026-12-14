@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+data/live_config.json
+.env
+.DS_Store
